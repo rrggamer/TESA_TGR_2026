@@ -19,8 +19,6 @@ TESA Top Gun Rally 2026 — KMITL Prince of Chumphon Campus
 - **Track 3** lot/grade data + market formula → LLM analysis → offer price
   - Each team owns multiple coffee lots across several grades; customers choose whom to buy from, and teams compete on price
   - Each grade has a reference price: selling above it adds points, selling below it reduces points on a sliding scale
-- **Integration** combines all three tracks into one platform (task announced later)
-- Deployment runs on organizer infrastructure; no MATLAB; UI is not a focus
 
 ## Branches
 
