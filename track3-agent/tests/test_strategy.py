@@ -413,8 +413,51 @@ class TestV3(unittest.TestCase):
 
     def test_practice_sets_level_to_best_accepted(self):
         mem = self._full_accept(kind="practice", rid="P1")
-        self.assertAlmostEqual(strategy.buyer_levels(mem)["C"]["level"], 1.02)   # ราคาสูงสุดที่ขายได้ ไม่ +UP
+        cap = strategy.MARKUP["COMMERCIAL"] + getattr(strategy, "PRACTICE_RAISE", 9.0)
+        self.assertAlmostEqual(strategy.buyer_levels(mem)["C"]["level"], min(1.02, cap))   # ไม่เกินตั้งต้น + PRACTICE_RAISE
         self.assertGreaterEqual(strategy.move_limits(mem, last=False)["C"][1], 1.02)
+
+    @unittest.skipUnless(hasattr(strategy, "PRACTICE_RAISE"), "20 พ.ย. ขึ้นไป")
+    def test_two_practice_rounds_do_not_stack(self):
+        """P1 ขายได้ที่ +0.08 แล้ว P2 ขายได้ที่ +0.16 -> R1 ต้องไม่เกินตั้งต้น + PRACTICE_RAISE"""
+        base = strategy.MARKUP["COMMERCIAL"]
+        rounds, sent = [], {}
+        for rid, top in (("P1", base + 0.08), ("P2", base + 0.16)):
+            rounds.append({"round_id": rid, "kind": "practice", "market_summary": [
+                {"rfq_id": f"{rid}-1", "buyer": "C", "buyer_type": "COMMERCIAL", "wanted_kg": 600, "bought_kg": 600}],
+                "my_offers": [{"rfq_id": f"{rid}-1", "lot_id": "L", "status": "ACCEPTED", "filled_kg": 60}]})
+            sent[rid] = [{"rfq_id": f"{rid}-1", "lot_id": "L", "markup": round(top, 3)}]
+        lv = strategy.buyer_levels(_mem(rounds, sent))["C"]["level"]
+        self.assertLessEqual(lv, base + strategy.PRACTICE_RAISE + 1e-9)
+
+    @unittest.skipUnless(hasattr(strategy, "PRACTICE_RAISE"), "20 พ.ย. ขึ้นไป")
+    def test_high_probe_only_in_practice(self):
+        """ขั้น +0.15 ส่งเฉพาะรอบซ้อม · รอบจริงไม่มีตัวคูณเกินตั้งต้น + PROBE_UP"""
+        lots = [{"lot_id": f"L{i}", "kg_total": 600, "kg_available": 600, "kg_remaining": 600,
+                 "sample": {"defect_pct": 2.0, "moisture_pct": 11.0, "screen": 16}} for i in range(5)]
+        base = strategy.MARKUP["COMMERCIAL"]
+        for kind, rid in (("practice", "P1"), ("real", "R1")):
+            rfq = {"rfq_id": f"{rid}-1", "buyer": "C", "buyer_type": "COMMERCIAL", "kg": 600, "bags": 10,
+                   "spec": {"max_defect_pct": 5, "max_moisture_pct": 12.5, "min_screen": 14}}
+            state = {"market": "x", "phase": "ROUND_OPEN", "round": {"round_id": rid, "kind": kind, "number": 1, "of": 15},
+                     "lots": lots, "rfqs": [rfq], "capacity_left_kg": 600, "round_capacity_kg": 600}
+            ctx = strategy.Context({"timeline": {"rounds": 15}, "bag_kg": 60}, [], {l["lot_id"]: 120.0 for l in lots},
+                                   __import__("random").Random(1), FakeMemory(), None, 300)
+            ctx.memory.rounds, ctx.memory.sent = [], {}
+            top = max(p["markup"] for p in strategy.rule_plan(state, ctx, strategy.candidates(state, ctx)))
+            if kind == "practice":
+                self.assertGreater(top, base + 0.10)
+            else:
+                self.assertLessEqual(top, base + strategy.PROBE_UP + 1e-9)
+
+    @unittest.skipUnless(hasattr(strategy, "PRACTICE_RAISE"), "20 พ.ย. ขึ้นไป")
+    def test_practice_above_limit_still_lowers(self):
+        base = strategy.MARKUP["COMMERCIAL"]
+        rounds = [{"round_id": "P1", "kind": "practice", "market_summary": [
+            {"rfq_id": "P1-1", "buyer": "C", "buyer_type": "COMMERCIAL", "wanted_kg": 600, "bought_kg": 0}],
+            "my_offers": [{"rfq_id": "P1-1", "lot_id": "L", "status": "ABOVE_LIMIT", "filled_kg": 0}]}]
+        sent = {"P1": [{"rfq_id": "P1-1", "lot_id": "L", "markup": round(base - 0.03, 3)}]}
+        self.assertLess(strategy.buyer_levels(_mem(rounds, sent))["C"]["level"], base - 0.03)
 
     def test_market_cap_only_when_filled(self):
         mem = self._full_accept()

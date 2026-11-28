@@ -62,7 +62,11 @@ MOVE_DOWN = 0.04
 LAST_MOVE_DOWN = 0.06                 #        รอบสุดท้ายลดได้ถึง -0.06 (ต้องเทของ)
 MARKET_CAP = True                     # (2) ไม่เสนอแพงกว่าราคาสูงสุดที่ผู้ซื้อรายนี้ซื้อรอบก่อน (เมื่อรอบก่อนเขาได้ของครบ = มีคนแย่ง)
 MARKET_CAP_MARGIN, MARKET_CAP_MAX_CUT = 0.005, 0.04   #     ต่ำกว่าราคานั้น 0.5% · ตัดลงได้ไม่เกิน 0.04 ของตัวคูณ (กันขายถูกเกิน)
-PRACTICE_LADDER = (0.0, 0.04, -0.03, 0.08)
+# รอบซ้อม (ไม่นับคะแนน สไลด์ 20 พ.ย.): กระสอบละราคา ต่อผู้ซื้อ · +0.15 (20 พ.ย.) = หยั่งเพดานสูง ใบที่ 2 ให้ได้ส่งแน่
+PRACTICE_LADDER = (0.0, 0.15, 0.04, -0.03, 0.08)
+# (20 พ.ย.) รอบซ้อม P1–P2 ขายได้ ดันระดับขึ้นได้ไม่เกินตัวคูณตั้งต้น + ค่านี้ (0 = R1 เริ่มที่ MARKUP · Commercial ≈ TV)
+# ด่าน 2: ขึ้นตามราคาที่ขายได้ตอนซ้อมแล้ว R1 ขายไม่ได้เลย · ผล ABOVE_LIMIT/OUTBID ตอนซ้อมยังลดระดับได้ตามปกติ
+PRACTICE_RAISE = 0.0
 # ---- ปุ่มปรับกลางเกม (สไลด์ 20: แก้ค่าตั้งแล้วรีสตาร์ท agent ได้ตลอด) · ตั้งใน .env แล้วรีสตาร์ท · ไม่ตั้ง = ค่าเดิม ----
 #   KNOB_MAX_SPECIALTY / KNOB_MAX_COMMERCIAL / KNOB_MAX_INSTANT = เพดานตัวคูณของผู้ซื้อประเภทนั้น (เช่น 1.02)
 #   KNOB_MOVE_UP = ขึ้นราคาได้ต่อรอบ (0 = ไม่ขึ้นเลย) · KNOB_FESTIVAL_HOLD = 1/0 เก็บล็อตเกรด Specialty ไว้ช่วงเทศกาล
@@ -290,7 +294,8 @@ def buyer_levels(memory) -> dict:
             if o["status"] in ("ACCEPTED", "PARTIAL") and m >= lv - 1e-9 and bt[0] in lost:
                 pass                                                # v4: ขายได้บางส่วนแต่ราคาหลักแพ้ = อยู่ที่ขอบตลาดแล้ว คงราคา
             elif o["status"] in ("ACCEPTED", "PARTIAL") and m >= lv - 1e-9:
-                k["level"] = max(lv, m) if practice else max(lv, min(m + UP, start.get(bt[0], MARKUP[bt[1]]) + MOVE_UP))
+                k["level"] = (max(lv, min(m, MARKUP[bt[1]] + PRACTICE_RAISE)) if practice
+                              else max(lv, min(m + UP, start.get(bt[0], MARKUP[bt[1]]) + MOVE_UP)))
             elif o["status"] == "ABOVE_LIMIT" and m <= lv + 1e-9:
                 k["level"] = m - DOWN
             elif o["status"] == "OUTBID" and m <= lv + 1e-9:
